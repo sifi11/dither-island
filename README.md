@@ -117,7 +117,8 @@ Every animation can be tried from the preview card at the top of both screens.
 | `service/IslandWindow` | The overlay window: keeps it on the camera cutout, wrapped tightly around the island, and touchable or typed into only when needed |
 | `service/PhoneEvents` | Turns charging, battery level, ringer mode, Bluetooth and unlock broadcasts into events |
 | `service/PhoneEffects` | Does what the island asks for on the phone |
-| `service/IslandNotificationListener` | Filters posted notifications (skips silent, ongoing, group-summary, media and DND-suppressed ones), follows ones with progress bars, finds reply actions and hosts the media tracker |
+| `service/IslandNotificationListener` | Reads posted notifications, finds reply actions and hosts the media tracker |
+| `service/NotificationFeed` | Decides which notifications pop out (not silent, ongoing, group-summary, media or DND-suppressed ones, nor mere updates) and follows ones with progress bars |
 | `service/MediaTracker` | Follows active `MediaSession`s, publishes what's playing and runs transport controls |
 | `service/PixelShift` | The slow one-pixel drift that keeps a resting island from burning in |
 | `service/QuickControlsController` | Reads and sets media volume, screen brightness and the flashlight for the quick controls card |

@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.graphics.drawable.Icon
+import android.os.Bundle
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -14,128 +15,89 @@ import dev.sifi11.materialisland.island.IslandPrefs
 import dev.sifi11.materialisland.island.LiveProgress
 import dev.sifi11.materialisland.island.NotificationAction
 import dev.sifi11.materialisland.island.ReplyAction
-import kotlin.math.abs
 
 /**
- * Turns posted notifications into island events, and hosts the [MediaTracker] (listing media
- * sessions is only allowed for apps with notification-listener access).
+ * Reads posted notifications for the [NotificationFeed], which decides what the island makes of them, and hosts
+ * the [MediaTracker] (listing media sessions is only allowed for apps with notification-listener access).
  */
 class IslandNotificationListener : NotificationListenerService() {
 
     private var mediaTracker: MediaTracker? = null
-
-    /** key -> (content hash, time) of the last notification we showed, to ignore update spam. */
-    private val recentlyShown = HashMap<String, Pair<Int, Long>>()
     private val ranking = Ranking()
-
-    /** Notifications with a progress bar by key, least to most recently updated; the last one is shown. */
-    private val progressing = LinkedHashMap<String, LiveProgress>()
+    private val feed = NotificationFeed(
+        followsProgress = { IslandPrefs(this).progress },
+        now = SystemClock::elapsedRealtime,
+        post = IslandBus::post,
+        onProgress = IslandBus::updateProgress,
+    )
 
     override fun onListenerConnected() {
         mediaTracker = MediaTracker(this, ComponentName(this, IslandNotificationListener::class.java))
             .also(MediaTracker::start)
         SystemPopups.sync(this, IslandPrefs(this), IslandBus.overlayRunning)
         // Pick up downloads that were already running before the listener (re)connected.
-        runCatching { activeNotifications }.getOrNull()?.sortedBy { it.postTime }?.forEach(::trackProgress)
+        runCatching { activeNotifications }.getOrNull()?.sortedBy { it.postTime }?.let { feed.catchUp(it.map(::read)) }
     }
 
     override fun onListenerDisconnected() {
         mediaTracker?.stop()
         mediaTracker = null
-        progressing.clear()
-        IslandBus.updateProgress(null)
+        feed.disconnected()
         SystemPopups.sync(this, IslandPrefs(this), IslandBus.overlayRunning)
     }
 
-    override fun onNotificationPosted(sbn: StatusBarNotification) {
-        if (trackProgress(sbn)) return
-        toEvent(sbn)?.let(IslandBus::post)
-    }
+    override fun onNotificationPosted(sbn: StatusBarNotification) = feed.posted(read(sbn))
 
-    override fun onNotificationRemoved(sbn: StatusBarNotification) {
-        recentlyShown.remove(sbn.key)
-        stopTracking(sbn)
-    }
+    override fun onNotificationRemoved(sbn: StatusBarNotification) = feed.removed(sbn.key)
 
-    /**
-     * Follows notifications that carry a progress bar (downloads, installs) instead of popping them.
-     * Returns true when [sbn] is one, so it isn't also shown as a notification.
-     */
-    private fun trackProgress(sbn: StatusBarNotification): Boolean {
+    private fun read(sbn: StatusBarNotification): PostedNotification {
         val n = sbn.notification
-        val extras = n.extras
-        val max = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
-        val indeterminate = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
-        val hasBar = max > 0 || indeterminate
-        if (!hasBar || sbn.packageName == packageName || isMedia(n)) {
-            // The bar went away (finished, or replaced by a plain notification): stop tracking it.
-            stopTracking(sbn)
-            return false
-        }
-        if (!IslandPrefs(this).progress) return true
-
-        val done = !indeterminate && extras.getInt(Notification.EXTRA_PROGRESS, 0) >= max
-        if (done) {
-            stopTracking(sbn)
-            return true
-        }
-        val fraction = if (indeterminate) null else (extras.getInt(Notification.EXTRA_PROGRESS, 0) / max.toFloat()).coerceIn(0f, 1f)
-        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
-        val previous = progressing[sbn.key]
-        if (previous != null && previous.title == title && previous.fraction.isSameAs(fraction)) return true
-
-        val app = if (previous?.appIcon == null) InstalledApp.find(this, sbn.packageName) else null
-        progressing.remove(sbn.key)
-        progressing[sbn.key] = LiveProgress(
-            key = sbn.key, packageName = sbn.packageName, title = title,
-            appLabel = previous?.appLabel ?: app?.label ?: sbn.packageName,
-            appIcon = previous?.appIcon ?: app?.icon,
-            fraction = fraction, contentIntent = n.contentIntent,
-        )
-        IslandBus.updateProgress(progressing.values.last())
-        return true
-    }
-
-    private fun stopTracking(sbn: StatusBarNotification) {
-        if (progressing.remove(sbn.key) != null) IslandBus.updateProgress(progressing.values.lastOrNull())
-    }
-
-    /** Whether two progress values are within 1% of each other (or both unknown). */
-    private fun Float?.isSameAs(other: Float?) = if (this == null || other == null) this == other else abs(this - other) < 0.01f
-
-    private fun isMedia(n: Notification) = n.category == Notification.CATEGORY_TRANSPORT ||
-        n.extras.getString(Notification.EXTRA_TEMPLATE)?.contains("MediaStyle") == true
-
-    private fun toEvent(sbn: StatusBarNotification): IslandEvent.Notification? {
-        val n = sbn.notification
-        val pkg = sbn.packageName
-        if (pkg == packageName || sbn.isOngoing || n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return null
-        if (isMedia(n)) return null
-
-        // Respect silent channels and Do Not Disturb.
-        if (currentRanking?.getRanking(sbn.key, ranking) == true &&
-            (ranking.importance < NotificationManager.IMPORTANCE_DEFAULT || !ranking.matchesInterruptionFilter())
-        ) return null
-
         val extras = n.extras
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
         val text = (extras.getCharSequence(Notification.EXTRA_TEXT)
             ?: extras.getCharSequence(Notification.EXTRA_BIG_TEXT))?.toString().orEmpty()
-        if (title.isBlank() && text.isBlank()) return null
+        return PostedNotification(
+            key = sbn.key, title = title, text = text,
+            own = sbn.packageName == packageName,
+            media = n.category == Notification.CATEGORY_TRANSPORT ||
+                extras.getString(Notification.EXTRA_TEMPLATE)?.contains("MediaStyle") == true,
+            ongoing = sbn.isOngoing,
+            groupSummary = n.flags and Notification.FLAG_GROUP_SUMMARY != 0,
+            silent = isSilent(sbn),
+            alertsOnce = n.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0,
+            bar = barOf(extras),
+            contentIntent = n.contentIntent,
+            toEvent = { toEvent(sbn, title, text) },
+            toProgress = { toProgress(sbn, title) },
+        )
+    }
 
-        // Updates to an existing notification (progress, edits) shouldn't pop the island again.
-        val hash = "$title\u0000$text".hashCode()
-        val now = SystemClock.elapsedRealtime()
-        val previous = recentlyShown[sbn.key]
-        if (previous != null && (n.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0 ||
-                previous.first == hash || now - previous.second < 2_000)) return null
-        recentlyShown[sbn.key] = hash to now
-        if (recentlyShown.size > 200) recentlyShown.keys.take(100).forEach(recentlyShown::remove)
+    private fun isSilent(sbn: StatusBarNotification) = currentRanking?.getRanking(sbn.key, ranking) == true &&
+        (ranking.importance < NotificationManager.IMPORTANCE_DEFAULT || !ranking.matchesInterruptionFilter())
 
-        val app = InstalledApp.find(this, pkg)
+    private fun barOf(extras: Bundle): ProgressBar? {
+        val max = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
+        val indeterminate = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
+        if (max <= 0 && !indeterminate) return null
+        return ProgressBar(extras.getInt(Notification.EXTRA_PROGRESS, 0), max, indeterminate)
+    }
+
+    private fun toProgress(sbn: StatusBarNotification, title: String): LiveProgress {
+        val app = InstalledApp.find(this, sbn.packageName)
+        return LiveProgress(
+            key = sbn.key, packageName = sbn.packageName, title = title,
+            appLabel = app?.label ?: sbn.packageName,
+            appIcon = app?.icon,
+            fraction = null, contentIntent = sbn.notification.contentIntent,
+        )
+    }
+
+    private fun toEvent(sbn: StatusBarNotification, title: String, text: String): IslandEvent.Notification {
+        val n = sbn.notification
+        val app = InstalledApp.find(this, sbn.packageName)
         return IslandEvent.Notification(
-            key = sbn.key, packageName = pkg, title = title, text = text,
-            appLabel = app?.label ?: pkg,
+            key = sbn.key, packageName = sbn.packageName, title = title, text = text,
+            appLabel = app?.label ?: sbn.packageName,
             appIcon = app?.icon,
             largeIcon = n.getLargeIcon()?.toBitmapOrNull(),
             contentIntent = n.contentIntent,
