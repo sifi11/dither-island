@@ -2,20 +2,14 @@ package dev.sifi11.materialisland.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
-import android.content.SharedPreferences
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -31,7 +25,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.core.graphics.drawable.toBitmap
 import design.dither.components.*
 import design.dither.theme.*
 import dev.sifi11.materialisland.island.*
@@ -39,49 +32,12 @@ import dev.sifi11.materialisland.service.SystemPopups
 import dev.sifi11.materialisland.update.LauncherLink
 import dev.sifi11.materialisland.update.LookLink
 import kotlin.math.abs
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-
-/** The look of the app and its preview, kept in step with the settings so changes show at once, wherever they're made. */
-@Stable
-internal class AppLook(private val context: Context, private val prefs: IslandPrefs, private val island: IslandUiState) {
-    var current by mutableStateOf(prefs.look); private set
-    var matching by mutableStateOf(prefs.matchLauncher); private set
-
-    // SharedPreferences only holds its listeners weakly.
-    private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key in IslandPrefs.LookKeys) read() }
-
-    private fun read() {
-        current = prefs.look
-        matching = prefs.matchLauncher
-        island.wear(current)
-    }
-
-    fun follow() {
-        prefs.prefs.registerOnSharedPreferenceChangeListener(listener)
-        read()
-    }
-
-    fun unfollow() = prefs.prefs.unregisterOnSharedPreferenceChangeListener(listener)
-
-    /** Changes the look, in the launcher too while matching it. */
-    fun choose(look: Look) {
-        // Its look is known from last time before it has answered.
-        val shared = matching && (LauncherLink.look.value == LookLink.Linked || prefs.launcherLook != null)
-        if (shared) LauncherLink.pushLook(context, look) else prefs.ownLook = look
-    }
-
-    fun match(launcher: Boolean) {
-        prefs.matchLauncher = launcher
-        if (launcher) LauncherLink.refreshLook(context)
-    }
-}
 
 internal fun androidx.compose.foundation.lazy.LazyListScope.settingsItems(
     prefs: IslandPrefs, preview: IslandPreview, look: AppLook, resumeCount: Int, detected: CameraSpot,
 ) {
     padded { CameraSection(prefs, preview, detected) }
-    padded { LookSection(prefs, preview, look) }
+    padded { LookSection(prefs, look) }
     padded { IslandSection(prefs, preview) }
     padded { GesturesSection(prefs, preview) }
     padded { QuickLaunchSection(prefs, preview) }
@@ -100,7 +56,6 @@ private fun IslandSection(prefs: IslandPrefs, preview: IslandPreview) = Group("I
         label = { if (it) "Always visible" else "When needed" },
     ) {
         prefs.alwaysVisible = it
-        preview.state.alwaysVisible = it
     }
     var size by remember { mutableStateOf(prefs.size) }
     val context = LocalContext.current
@@ -111,7 +66,6 @@ private fun IslandSection(prefs: IslandPrefs, preview: IslandPreview) = Group("I
     ) {
         size = it
         prefs.size = it
-        preview.state.size = it
         // Show a sample so the fit can be judged at the real camera too.
         val sample = sampleBluetooth(context)
         preview.island.showNow(sample)
@@ -167,7 +121,6 @@ private fun CameraSection(prefs: IslandPrefs, preview: IslandPreview, detected: 
     fun save(new: CameraSpot) {
         spot = new
         prefs.customCamera = new
-        preview.customCamera = new.takeIf { custom }
         preview.island.place()
     }
     Choice(
@@ -179,7 +132,6 @@ private fun CameraSection(prefs: IslandPrefs, preview: IslandPreview, detected: 
         custom = it
         prefs.cameraCustom = it
         if (it && prefs.customCamera == null) prefs.customCamera = spot
-        preview.customCamera = if (it) spot else null
         preview.island.place()
     }
     Cell {
@@ -237,7 +189,7 @@ private val ThemeLabels = mapOf(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LookSection(prefs: IslandPrefs, preview: IslandPreview, look: AppLook) = Group("Look") {
+private fun LookSection(prefs: IslandPrefs, look: AppLook) = Group("Look") {
     val colors = Dither.colors
     val current = look.current
     val link by LauncherLink.look.collectAsState()
@@ -288,7 +240,6 @@ private fun LookSection(prefs: IslandPrefs, preview: IslandPreview, look: AppLoo
     Choice("Animation speed", "How quickly the island springs open and shut.", AnimationSpeed.entries, speed, { it.name }) {
         speed = it
         prefs.animationSpeed = it
-        preview.state.animationSpeed = it
     }
 }
 
@@ -301,21 +252,21 @@ private fun GesturesSection(prefs: IslandPrefs, preview: IslandPreview) = Group(
             Icons.Rounded.TouchApp, "Needs “Always visible”",
             "The resting island only answers touches while it stays around the camera.",
             done = false, action = "Turn on",
-        ) { prefs.alwaysVisible = true; preview.state.alwaysVisible = true }
+        ) { prefs.alwaysVisible = true }
     }
     var tap by remember { mutableStateOf(prefs.idleTap) }
     var long by remember { mutableStateOf(prefs.idleLongPress) }
     Choice("Tap", "What tapping the resting island opens.", IdleGesture.entries, tap, { GestureLabels.getValue(it) }) {
-        tap = it; prefs.idleTap = it; preview.state.idleTap = it
+        tap = it; prefs.idleTap = it
     }
     Choice("Long-press or double-tap", null, IdleGesture.entries, long, { GestureLabels.getValue(it) }) {
-        long = it; prefs.idleLongPress = it; preview.state.idleLongPress = it
+        long = it; prefs.idleLongPress = it
     }
 }
 
 @Composable
 private fun QuickLaunchSection(prefs: IslandPrefs, preview: IslandPreview) = Group("Quick launch") {
-    fun update(list: List<String>) { prefs.shortcuts = list; preview.shortcutPackages = prefs.shortcuts }
+    fun update(list: List<String>) { prefs.shortcuts = list }
     val colors = Dither.colors
     var sheet by remember { mutableStateOf(false) }
     val chosen = preview.shortcutPackages
@@ -352,40 +303,6 @@ private fun QuickLaunchSection(prefs: IslandPrefs, preview: IslandPreview) = Gro
             AppPicker(exclude = chosen.toSet()) { pkg -> update(chosen + pkg); close {} }
         }
     }
-}
-
-private class AppEntry(val packageName: String, val label: String, val icon: androidx.compose.ui.graphics.ImageBitmap)
-
-/** Every launchable app, with a search box. Labels and icons load off the main thread. */
-@Composable
-private fun AppPicker(exclude: Set<String>, onPick: (String) -> Unit) {
-    val context = LocalContext.current
-    var query by remember { mutableStateOf("") }
-    val apps by produceState<List<AppEntry>?>(null) {
-        value = withContext(Dispatchers.Default) {
-            val pm = context.packageManager
-            val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-            pm.queryIntentActivities(launcher, 0)
-                .distinctBy { it.activityInfo.packageName }
-                .map { AppEntry(it.activityInfo.packageName, it.loadLabel(pm).toString(), it.loadIcon(pm).toBitmap(96, 96).asImageBitmap()) }
-                .sortedBy { it.label.lowercase() }
-        }
-    }
-    Text("Add an app", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = Dither.type.headline, color = Dither.colors.text)
-    DitherTextField(query, { query = it }, "Search apps", Modifier.padding(horizontal = 16.dp).fillMaxWidth(), leading = Icons.Rounded.Search)
-    Spacer(Modifier.height(8.dp))
-    val list = apps
-    if (list == null) {
-        Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
-    } else {
-        val shown = list.filter { it.packageName !in exclude && it.label.contains(query.trim(), ignoreCase = true) }
-        LazyColumn(Modifier.heightIn(max = 380.dp)) {
-            items(shown, key = { it.packageName }) { app ->
-                ListRow(app.label, onClick = { onPick(app.packageName) }, leading = { Image(app.icon, null, Modifier.size(40.dp)) })
-            }
-        }
-    }
-    Spacer(Modifier.height(12.dp))
 }
 
 @Composable

@@ -103,16 +103,25 @@ Every animation can be tried from the preview card at the top of both screens.
 
 ## How it works
 
+`island/` is the island itself: what it shows, how it looks and its settings. `service/` connects it to the phone, `ui/` is the app, and `update/` keeps it up to date.
+
 | Piece | Role |
 | --- | --- |
-| `service/IslandAccessibilityService` | Owns the overlay window, positions it on the camera cutout, does what the island asks for on the phone, and listens for charging, battery level, ringer mode, Bluetooth ACL and `USER_PRESENT` broadcasts |
+| `island/IslandBehavior` | Decides what the island shows and for how long: queues events, times cards, music and panels, and answers gestures. The overlay and the preview share it; what it asks of the phone goes through `IslandEffects` |
+| `island/IslandModel` | What can be shown: events, music, progress, quick controls and panels |
+| `island/IslandUiState`, `IslandGeometry` | How the island looks and where it sits around the camera |
+| `island/IslandPrefs` | The settings. Saving one is enough: the overlay and the app both follow them |
+| `island/IslandBus` | The in-process flow between event sources and the overlay |
+| `island/Island` | The Compose UI in Dither: the spring-animated capsule ↔ card morph and its gestures. `IslandLayout` sizes it around the camera, `CompactContent` and `Cards` fill it, and `Symbols` draws the animated symbols |
+| `service/IslandAccessibilityService` | Runs the island on the phone, by connecting the pieces below to it |
+| `service/IslandWindow` | The overlay window: keeps it on the camera cutout, wrapped tightly around the island, and touchable or typed into only when needed |
+| `service/PhoneEvents` | Turns charging, battery level, ringer mode, Bluetooth and unlock broadcasts into events |
+| `service/PhoneEffects` | Does what the island asks for on the phone |
 | `service/IslandNotificationListener` | Filters posted notifications (skips silent, ongoing, group-summary, media and DND-suppressed ones), follows ones with progress bars, finds reply actions and hosts the media tracker |
-| `media/MediaTracker` | Follows active `MediaSession`s, publishes what's playing and runs transport controls |
-| `island/IslandModel` | Events, settings (including the custom camera spot), how the island looks and `IslandBus`, the in-process flow between event sources and the overlay |
-| `island/IslandBehavior` | Decides what the island shows and for how long: queues events, times cards, music and panels, and answers gestures. The overlay and the preview share it |
+| `service/MediaTracker` | Follows active `MediaSession`s, publishes what's playing and runs transport controls |
 | `service/PixelShift` | The slow one-pixel drift that keeps a resting island from burning in |
 | `service/QuickControlsController` | Reads and sets media volume, screen brightness and the flashlight for the quick controls card |
-| `island/Island.kt` | The Compose UI in Dither: spring-animated capsule ↔ card morph, laid out around the camera, cards that dither in, and the animated compact symbols |
+| `service/InstalledApps` | Looks up apps' names and icons |
 | `ui/` | Setup, settings, a live in-app preview and updates, in Dither |
 | `update/Updater` | Checks GitHub's latest release and installs its APK through `PackageInstaller` |
 | `update/LauncherLink` | Hands updates over to Dither Launcher when it is installed, and shares its theme |

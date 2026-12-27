@@ -15,7 +15,6 @@ import dev.sifi11.materialisland.island.LiveProgress
 import dev.sifi11.materialisland.island.NotificationAction
 import dev.sifi11.materialisland.island.ReplyAction
 import kotlin.math.abs
-import dev.sifi11.materialisland.media.MediaTracker
 
 /**
  * Turns posted notifications into island events, and hosts the [MediaTracker] (listing media
@@ -55,7 +54,7 @@ class IslandNotificationListener : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         recentlyShown.remove(sbn.key)
-        if (progressing.remove(sbn.key) != null) IslandBus.updateProgress(progressing.values.lastOrNull())
+        stopTracking(sbn)
     }
 
     /**
@@ -70,14 +69,14 @@ class IslandNotificationListener : NotificationListenerService() {
         val hasBar = max > 0 || indeterminate
         if (!hasBar || sbn.packageName == packageName || isMedia(n)) {
             // The bar went away (finished, or replaced by a plain notification): stop tracking it.
-            if (progressing.remove(sbn.key) != null) IslandBus.updateProgress(progressing.values.lastOrNull())
+            stopTracking(sbn)
             return false
         }
         if (!IslandPrefs(this).progress) return true
 
         val done = !indeterminate && extras.getInt(Notification.EXTRA_PROGRESS, 0) >= max
         if (done) {
-            if (progressing.remove(sbn.key) != null) IslandBus.updateProgress(progressing.values.lastOrNull())
+            stopTracking(sbn)
             return true
         }
         val fraction = if (indeterminate) null else (extras.getInt(Notification.EXTRA_PROGRESS, 0) / max.toFloat()).coerceIn(0f, 1f)
@@ -85,17 +84,20 @@ class IslandNotificationListener : NotificationListenerService() {
         val previous = progressing[sbn.key]
         if (previous != null && previous.title == title && previous.fraction.isSameAs(fraction)) return true
 
-        val pm = packageManager
-        val appInfo = runCatching { pm.getApplicationInfo(sbn.packageName, 0) }.getOrNull()
+        val app = if (previous?.appIcon == null) InstalledApp.find(this, sbn.packageName) else null
         progressing.remove(sbn.key)
         progressing[sbn.key] = LiveProgress(
             key = sbn.key, packageName = sbn.packageName, title = title,
-            appLabel = previous?.appLabel ?: appInfo?.let { pm.getApplicationLabel(it).toString() } ?: sbn.packageName,
-            appIcon = previous?.appIcon ?: appInfo?.let { runCatching { pm.getApplicationIcon(it).toBitmap(96, 96) }.getOrNull() },
+            appLabel = previous?.appLabel ?: app?.label ?: sbn.packageName,
+            appIcon = previous?.appIcon ?: app?.icon,
             fraction = fraction, contentIntent = n.contentIntent,
         )
         IslandBus.updateProgress(progressing.values.last())
         return true
+    }
+
+    private fun stopTracking(sbn: StatusBarNotification) {
+        if (progressing.remove(sbn.key) != null) IslandBus.updateProgress(progressing.values.lastOrNull())
     }
 
     /** Whether two progress values are within 1% of each other (or both unknown). */
@@ -130,12 +132,11 @@ class IslandNotificationListener : NotificationListenerService() {
         recentlyShown[sbn.key] = hash to now
         if (recentlyShown.size > 200) recentlyShown.keys.take(100).forEach(recentlyShown::remove)
 
-        val pm = packageManager
-        val appInfo = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull()
+        val app = InstalledApp.find(this, pkg)
         return IslandEvent.Notification(
             key = sbn.key, packageName = pkg, title = title, text = text,
-            appLabel = appInfo?.let { pm.getApplicationLabel(it).toString() } ?: pkg,
-            appIcon = appInfo?.let { runCatching { pm.getApplicationIcon(it).toBitmap(96, 96) }.getOrNull() },
+            appLabel = app?.label ?: pkg,
+            appIcon = app?.icon,
             largeIcon = n.getLargeIcon()?.toBitmapOrNull(),
             contentIntent = n.contentIntent,
             // Other buttons that need typed input can't be answered from the island.

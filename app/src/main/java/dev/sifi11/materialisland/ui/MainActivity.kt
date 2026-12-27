@@ -75,8 +75,14 @@ private fun App(resumeCount: Int) {
         CameraSpot.detect(context.getSystemService(WindowManager::class.java), context.resources.displayMetrics.density)
     }
     val preview = remember { IslandPreview(scope, prefs) }
-    val look = remember { AppLook(context, prefs, preview.state) }
-    DisposableEffect(look) { look.follow(); onDispose(look::unfollow) }
+    val look = remember { AppLook(context, prefs) }
+    // The one way settings reach what's on screen: whoever changes one only has to save it.
+    DisposableEffect(prefs) {
+        fun read() { look.read(); preview.readSettings() }
+        val following = prefs.follow { read() }
+        read()
+        onDispose(following::close)
+    }
     // The launcher may have been installed, updated or removed since.
     LaunchedEffect(resumeCount) { LauncherLink.refreshLook(context) }
     LaunchedEffect(detectedCamera) { preview.detectedCamera = detectedCamera }

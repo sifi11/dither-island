@@ -1,7 +1,5 @@
-package dev.sifi11.materialisland.media
+package dev.sifi11.materialisland.service
 
-import android.app.ActivityOptions
-import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -10,7 +8,6 @@ import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -78,10 +75,8 @@ class MediaTracker(
         val title = metadata.getString(MediaMetadata.METADATA_KEY_TITLE)
             ?: metadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE) ?: return null
         val state = controller.playbackState
-        val pm = context.packageManager
         val pkg = controller.packageName
-        val appLabel = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }
-            .getOrDefault(pkg)
+        val appLabel = InstalledApp.find(context, pkg)?.label ?: pkg
         return MediaInfo(
             pkg, appLabel, title,
             artist = metadata.getString(MediaMetadata.METADATA_KEY_ARTIST)
@@ -125,16 +120,4 @@ class MediaTracker(
     }
 
     private companion object { const val TAG = "MediaTracker" }
-}
-
-/** Fires [intent] from the island; Android 14+ requires opting in to background activity starts,
- *  which the island may do because it is a visible overlay the user tapped. */
-object PendingIntents {
-    @Suppress("DEPRECATION")
-    fun sendAllowingBackgroundStart(intent: PendingIntent) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return intent.send()
-        val options = ActivityOptions.makeBasic()
-            .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
-        intent.send(null, 0, null, null, null, null, options.toBundle())
-    }
 }
