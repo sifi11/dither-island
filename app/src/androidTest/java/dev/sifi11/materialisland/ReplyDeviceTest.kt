@@ -32,7 +32,12 @@ class ReplyDeviceTest {
     }
     private val device = UiDevice.getInstance(instrumentation)
 
+    private val idleTimeout = Configurator.getInstance().waitForIdleTimeout
+
     @Before fun turnOnTheIsland() {
+        // The island's symbols never stop moving, so the screen is never idle. Waiting for that before each look
+        // takes longer than an opened card stays.
+        Configurator.getInstance().waitForIdleTimeout = 0
         automation.serviceInfo = automation.serviceInfo.apply {
             flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
         }
@@ -45,6 +50,7 @@ class ReplyDeviceTest {
     }
 
     @After fun turnItOff() {
+        Configurator.getInstance().waitForIdleTimeout = idleTimeout
         device.executeShellCommand("settings delete secure enabled_accessibility_services")
         Configurator.getInstance().uiAutomationFlags = 0
     }

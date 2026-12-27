@@ -17,35 +17,37 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.core.graphics.drawable.toBitmap
 import design.dither.components.DitherChip
 import design.dither.theme.Dither
 import design.dither.theme.Radius
 import dev.sifi11.materialisland.island.*
+import dev.sifi11.materialisland.service.resolveShortcuts
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 
 /** The in-app island, which behaves like the real one on pretend music and controls, so everything can be tried before it's enabled. */
 @Stable
-internal class IslandPreview(private val scope: CoroutineScope, prefs: IslandPrefs) {
-    val state = IslandUiState().apply {
-        alwaysVisible = prefs.alwaysVisible
-        size = prefs.size
-        wear(prefs.look)
-        animationSpeed = prefs.animationSpeed
-        idleTap = prefs.idleTap
-        idleLongPress = prefs.idleLongPress
-    }
+internal class IslandPreview(private val scope: CoroutineScope, private val prefs: IslandPrefs) {
+    val state = IslandUiState()
     val island = IslandBehavior(scope, PretendEffects())
     /** The quick launch packages; [state]'s shortcuts are resolved from these (icons load off the main thread). */
-    var shortcutPackages by mutableStateOf(prefs.shortcuts)
+    var shortcutPackages by mutableStateOf(emptyList<String>()); private set
     /** The camera cutout Android reports, and the user's own camera spot when they've set one. */
     var detectedCamera by mutableStateOf<CameraSpot?>(null)
-    var customCamera by mutableStateOf(prefs.customCamera?.takeIf { prefs.cameraCustom })
+    private var customCamera by mutableStateOf<CameraSpot?>(null)
     /** The camera the real island wraps around, so the preview takes the same shape; null until it's been detected. */
     val camera: CameraSpot? get() = customCamera ?: detectedCamera
     private var songJob: Job? = null
     private var progressJob: Job? = null
+
+    init { readSettings() }
+
+    /** Takes over the settings, again after one changed. */
+    fun readSettings() {
+        state.read(prefs)
+        shortcutPackages = prefs.shortcuts
+        customCamera = prefs.customCamera?.takeIf { prefs.cameraCustom }
+    }
 
     /** Opens a card the way a gesture does: from the resting island, with nothing else on it. */
     fun openFromRest(panel: IslandPanel) {
@@ -140,17 +142,6 @@ internal class IslandPreview(private val scope: CoroutineScope, prefs: IslandPre
         const val SampleSongMs = 10_000L
         /** How much longer the sample song plays after its card has folded. */
         const val SampleSongEndMs = 2_000L
-    }
-}
-
-/** Resolves package names to labels and icons, off the main thread; apps that were uninstalled are dropped. */
-internal suspend fun resolveShortcuts(context: Context, packages: List<String>): List<Shortcut> = withContext(Dispatchers.IO) {
-    val pm = context.packageManager
-    packages.mapNotNull { pkg ->
-        runCatching {
-            val info = pm.getApplicationInfo(pkg, 0)
-            Shortcut(pkg, info.loadLabel(pm).toString(), info.loadIcon(pm).toBitmap(96, 96))
-        }.getOrNull()
     }
 }
 

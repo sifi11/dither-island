@@ -58,10 +58,7 @@ class IslandBehavior(private val scope: CoroutineScope, private val effects: Isl
             }
 
     /** Open as a card rather than a capsule. */
-    val expanded: Boolean
-        get() = content.let {
-            it == IslandContent.MediaExpanded || it is IslandContent.Panel || (it as? IslandContent.Event)?.expanded == true
-        }
+    val expanded: Boolean get() = content.isCard
 
     private val waiting = ArrayDeque<IslandEvent>()
     /** Runs from an event popping out until the island is ready for the next one. */
