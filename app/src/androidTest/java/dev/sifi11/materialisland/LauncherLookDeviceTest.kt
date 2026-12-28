@@ -51,6 +51,19 @@ class LauncherLookDeviceTest {
         assertEquals("the island's own look is kept", own, prefs.ownLook)
     }
 
+    @Test fun sharesEveryPalette() {
+        launcher(Look(DitherPalette.BUTTER, ThemeMode.DARK, 1f))
+        assumeTrue("A launcher from before the bright palettes", launcher()?.palette == DitherPalette.BUTTER)
+        for (palette in DitherPalette.entries) {
+            val there = Look(palette, ThemeMode.DARK, 1f)
+            launcher(there)
+            waitFor("$there to reach the island") { prefs.look == there }
+            val here = there.copy(mode = ThemeMode.LIGHT)
+            instrumentation.runOnMainSync { LauncherLink.pushLook(app, here) }
+            waitFor("$here to reach the launcher") { launcher() == here }
+        }
+    }
+
     @Test fun keepsItsOwnLookWhenNotMatching() {
         prefs.matchLauncher = false
         val own = prefs.ownLook
