@@ -202,24 +202,8 @@ private fun LookSection(prefs: IslandPrefs, look: AppLook) = Group("Look") {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
             Text("Palette", style = Dither.type.bodyStrong, color = colors.text)
             Text("The accent for the app and the island. The island itself always stays dark.", style = Dither.type.small, color = colors.textSecondary)
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                DitherPalette.entries.forEach { palette ->
-                    val selected = palette == current.palette
-                    Column(
-                        Modifier.weight(1f).selectable(selected, role = Role.RadioButton) { look.choose(current.copy(palette = palette)) },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        val swatch = palette.variant(colors.isDark).accent
-                        Box(
-                            Modifier.size(34.dp).clip(CircleShape).background(swatch)
-                                .border(if (selected) 2.dp else Dp.Hairline, if (selected) colors.text else colors.hairlineStrong, CircleShape),
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(palette.label.uppercase(), style = Dither.type.monoSmall, color = if (selected) colors.text else colors.textTertiary, maxLines = 1)
-                    }
-                }
-            }
+            PaletteGrid("QUIET", DitherPalette.entries.filterNot { it.isBright }, 6, current.palette) { look.choose(current.copy(palette = it)) }
+            PaletteGrid("BRIGHT", DitherPalette.entries.filter { it.isBright }, 5, current.palette) { look.choose(current.copy(palette = it)) }
         }
     }
     Cell {
@@ -240,6 +224,35 @@ private fun LookSection(prefs: IslandPrefs, look: AppLook) = Group("Look") {
     Choice("Animation speed", "How quickly the island springs open and shut.", AnimationSpeed.entries, speed, { it.name }) {
         speed = it
         prefs.animationSpeed = it
+    }
+}
+
+/** One group of palettes as swatches, [columns] to a row. */
+@Composable
+private fun PaletteGrid(title: String, palettes: List<DitherPalette>, columns: Int, current: DitherPalette, onChoose: (DitherPalette) -> Unit) {
+    val colors = Dither.colors
+    Text(title, Modifier.padding(top = 14.dp), style = Dither.type.overline, color = colors.textTertiary)
+    palettes.chunked(columns).forEach { row ->
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth()) {
+            row.forEach { palette ->
+                val selected = palette == current
+                Column(
+                    Modifier.weight(1f).selectable(selected, role = Role.RadioButton) { onChoose(palette) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    val swatch = palette.variant(colors.isDark).accent
+                    Box(
+                        Modifier.size(34.dp).clip(CircleShape).background(swatch)
+                            .border(if (selected) 2.dp else Dp.Hairline, if (selected) colors.text else colors.hairlineStrong, CircleShape),
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(palette.label.uppercase(), style = Dither.type.monoSmall, color = if (selected) colors.text else colors.textTertiary, maxLines = 1)
+                }
+            }
+            // Keeps a short last row in line with the one above.
+            if (row.size < columns) Spacer(Modifier.weight((columns - row.size).toFloat()))
+        }
     }
 }
 
