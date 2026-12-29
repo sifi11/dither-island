@@ -66,8 +66,37 @@ data class QuickControls(
 /** The cards the island opens on its own, from the resting capsule, rather than for an event. */
 enum class IslandPanel { Controls, Shortcuts }
 
-/** An app pinned to the quick launch card. */
-data class Shortcut(val packageName: String, val label: String, val icon: Bitmap?)
+/** An app quick launch can open. */
+sealed interface QuickApp {
+    /** How the settings keep it. */
+    val key: String
+
+    data class Android(val packageName: String) : QuickApp {
+        override val key get() = packageName
+    }
+
+    /** A program in Dither Launcher's Ubuntu, by the launcher's name for it. */
+    data class Linux(val id: String) : QuickApp {
+        // The settings keep all keys in one text, with commas between them.
+        override val key get() = PREFIX + id.replace("%", "%25").replace(",", "%2C")
+    }
+
+    companion object {
+        private const val PREFIX = "linux:"
+
+        fun of(key: String): QuickApp =
+            if (key.startsWith(PREFIX)) Linux(key.removePrefix(PREFIX).replace("%2C", ",").replace("%25", "%")) else Android(key)
+    }
+}
+
+/** An app chosen for the quick launch card. */
+data class Shortcut(
+    val app: QuickApp, val label: String, val icon: Bitmap?,
+    /** False once it's been uninstalled: it leaves the card, but stays in the settings to be removed. */
+    val available: Boolean = true,
+    /** A Linux app that runs in the launcher's terminal. */
+    val terminal: Boolean = false,
+)
 
 enum class RingerMode(val label: String) { Ring("Ring"), Vibrate("Vibrate"), Silent("Silent") }
 

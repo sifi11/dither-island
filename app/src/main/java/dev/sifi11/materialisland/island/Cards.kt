@@ -1,5 +1,6 @@
 package dev.sifi11.materialisland.island
 
+import android.graphics.Bitmap
 import android.os.SystemClock
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -250,7 +251,8 @@ private fun LiveSlider(value: Float, description: String, onChange: (Float) -> U
 
 /** Up to six pinned apps, opened from the resting island. */
 @Composable
-internal fun ShortcutsContent(shortcuts: List<Shortcut>, geometry: IslandGeometry, island: IslandBehavior) {
+internal fun ShortcutsContent(chosen: List<Shortcut>, geometry: IslandGeometry, island: IslandBehavior) {
+    val shortcuts = chosen.filter { it.available }
     Column(Modifier.fillMaxSize()) {
         CardHeader(geometry, "Quick launch")
         if (shortcuts.isEmpty()) {
@@ -273,10 +275,22 @@ internal fun ShortcutsContent(shortcuts: List<Shortcut>, geometry: IslandGeometr
                         .semantics { contentDescription = shortcut.label },
                     contentAlignment = Alignment.Center,
                 ) {
-                    shortcut.icon?.let { BitmapImage(it, Modifier.size(40.dp).clip(CircleShape)) }
-                        ?: Box(Modifier.size(40.dp).clip(Shapes.mark(shortcut.packageName).toShape()).background(Dither.colors.accentWash))
+                    AppIcon(shortcut.app, shortcut.icon, shortcut.terminal)
                 }
             }
+        }
+    }
+}
+
+/** An app's icon, or a shape of its own when it has none; a Linux app's says whether it opens in a window or the terminal. */
+@Composable
+internal fun AppIcon(app: QuickApp, icon: Bitmap?, terminal: Boolean, modifier: Modifier = Modifier) {
+    // Android's icons fill a circle. Linux ones come in any shape, which a circle would cut into.
+    if (icon != null) return BitmapImage(icon, modifier.size(40.dp).then(if (app is QuickApp.Android) Modifier.clip(CircleShape) else Modifier))
+    val shape = remember(app) { Shapes.mark(app.key).toShape() }
+    Box(modifier.size(40.dp).clip(shape).background(Dither.colors.accentWash), contentAlignment = Alignment.Center) {
+        if (app is QuickApp.Linux) {
+            Icon(if (terminal) Icons.Rounded.Terminal else Icons.Rounded.DesktopWindows, null, Modifier.size(18.dp), Dither.colors.text)
         }
     }
 }

@@ -98,7 +98,7 @@ class IslandAccessibilityService : AccessibilityService() {
 
         private fun loadShortcuts() {
             shortcutsJob?.cancel()
-            shortcutsJob = scope.launch { state.shortcuts = resolveShortcuts(service, prefs.shortcuts) }
+            shortcutsJob = scope.launch { followShortcuts(service, prefs.shortcuts).collect { state.shortcuts = it } }
         }
 
         private fun onMedia(info: MediaInfo?) = island.onMedia(info.takeIf { prefs.media })

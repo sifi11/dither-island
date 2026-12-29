@@ -86,7 +86,7 @@ class IslandPrefs(context: Context) {
         get() = IdleGesture.entries.getOrElse(prefs.getInt(KEY_IDLE_LONG_PRESS, 1)) { IdleGesture.Shortcuts }
         set(value) = prefs.edit { putInt(KEY_IDLE_LONG_PRESS, value.ordinal) }
 
-    /** Package names of the apps on the quick launch card, in order; at most [MaxShortcuts]. */
+    /** The [QuickApp.key]s of the apps on the quick launch card, in order; at most [MaxShortcuts]. */
     var shortcuts: List<String>
         get() = prefs.getString(KEY_SHORTCUTS, null)?.split(',')?.filter { it.isNotBlank() } ?: emptyList()
         set(value) = prefs.edit { putString(KEY_SHORTCUTS, value.distinct().take(MaxShortcuts).joinToString(",")) }

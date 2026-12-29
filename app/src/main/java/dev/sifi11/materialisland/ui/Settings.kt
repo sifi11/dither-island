@@ -18,11 +18,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import design.dither.components.*
@@ -282,7 +285,7 @@ private fun QuickLaunchSection(prefs: IslandPrefs, preview: IslandPreview) = Gro
     fun update(list: List<String>) { prefs.shortcuts = list }
     val colors = Dither.colors
     var sheet by remember { mutableStateOf(false) }
-    val chosen = preview.shortcutPackages
+    val chosen = preview.shortcutKeys
     Cell {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
             Row {
@@ -291,15 +294,21 @@ private fun QuickLaunchSection(prefs: IslandPrefs, preview: IslandPreview) = Gro
             }
             Text(
                 if (chosen.isEmpty()) "Pick up to ${IslandPrefs.MaxShortcuts} apps to open from the island."
-                else "Tap an app to remove it.",
+                else if (preview.state.shortcuts.all { it.available }) "Tap an app to remove it."
+                else "Tap an app to remove it. Dimmed ones aren't installed anymore, so the card leaves them out.",
                 style = Dither.type.small, color = colors.textSecondary,
             )
             if (chosen.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     preview.state.shortcuts.forEach { app ->
-                        Box(Modifier.size(48.dp).clip(CircleShape).selectable(false, role = Role.Button) { update(chosen - app.packageName) }, contentAlignment = Alignment.Center) {
-                            app.icon?.let { Image(it.asImageBitmap(), "Remove ${app.label}", Modifier.size(40.dp)) }
+                        val description = if (app.available) "Remove ${app.label}" else "Remove ${app.label}, which isn't installed"
+                        Box(
+                            Modifier.size(48.dp).clip(CircleShape).selectable(false, role = Role.Button) { update(chosen - app.app.key) }
+                                .semantics { contentDescription = description },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            AppIcon(app.app, app.icon, app.terminal, Modifier.alpha(if (app.available) 1f else 0.35f))
                         }
                     }
                 }
@@ -313,7 +322,7 @@ private fun QuickLaunchSection(prefs: IslandPrefs, preview: IslandPreview) = Gro
     }
     if (sheet) {
         DitherSheet({ sheet = false }) { close ->
-            AppPicker(exclude = chosen.toSet()) { pkg -> update(chosen + pkg); close {} }
+            AppPicker(exclude = chosen.toSet()) { app -> update(chosen + app.key); close {} }
         }
     }
 }

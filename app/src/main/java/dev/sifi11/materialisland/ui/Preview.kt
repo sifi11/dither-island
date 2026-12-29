@@ -21,7 +21,6 @@ import design.dither.components.DitherChip
 import design.dither.theme.Dither
 import design.dither.theme.Radius
 import dev.sifi11.materialisland.island.*
-import dev.sifi11.materialisland.service.resolveShortcuts
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 
@@ -30,8 +29,8 @@ import kotlinx.coroutines.flow.first
 internal class IslandPreview(private val scope: CoroutineScope, private val prefs: IslandPrefs) {
     val state = IslandUiState()
     val island = IslandBehavior(scope, PretendEffects())
-    /** The quick launch packages; [state]'s shortcuts are resolved from these (icons load off the main thread). */
-    var shortcutPackages by mutableStateOf(emptyList<String>()); private set
+    /** The [QuickApp.key]s of the quick launch apps; [state]'s shortcuts are resolved from these (icons load off the main thread). */
+    var shortcutKeys by mutableStateOf(emptyList<String>()); private set
     /** The camera cutout Android reports, and the user's own camera spot when they've set one. */
     var detectedCamera by mutableStateOf<CameraSpot?>(null)
     private var customCamera by mutableStateOf<CameraSpot?>(null)
@@ -45,7 +44,7 @@ internal class IslandPreview(private val scope: CoroutineScope, private val pref
     /** Takes over the settings, again after one changed. */
     fun readSettings() {
         state.read(prefs)
-        shortcutPackages = prefs.shortcuts
+        shortcutKeys = prefs.shortcuts
         customCamera = prefs.customCamera?.takeIf { prefs.cameraCustom }
     }
 
@@ -159,11 +158,6 @@ internal fun sampleBluetooth(context: Context): IslandEvent.Bluetooth {
 @Composable
 internal fun PreviewCard(preview: IslandPreview, onEvent: (IslandEvent) -> Unit) {
     val colors = Dither.colors
-    // Here rather than in the settings, so the quick launch card has its apps on the home screen too.
-    val context = LocalContext.current
-    LaunchedEffect(preview.shortcutPackages) {
-        preview.state.shortcuts = resolveShortcuts(context, preview.shortcutPackages)
-    }
     val card = RoundedCornerShape(Radius.l)
     Column(Modifier.fillMaxWidth().background(colors.raised, card).border(Dp.Hairline, colors.hairline, card)) {
         val stage = RoundedCornerShape(Radius.m)
