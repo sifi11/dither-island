@@ -1,13 +1,17 @@
 package dev.sifi11.materialisland.update
 
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.database.ContentObserver
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.core.os.BundleCompat
 import dev.sifi11.materialisland.island.IslandPrefs
 import dev.sifi11.materialisland.island.Look
 import kotlinx.coroutines.Dispatchers
@@ -41,6 +45,22 @@ data class LauncherUpdate(
     }
 }
 
+/** A program in the launcher's Ubuntu that it can open, in a window or in its [terminal]. */
+data class LinuxApp(val id: String, val label: String, val terminal: Boolean)
+
+/** What the launcher says about its Linux apps. */
+sealed interface LinuxApps {
+    data object NoLauncher : LinuxApps
+    /** It can't share them. */
+    data object TooOld : LinuxApps
+    /** It can't say right now, as while it sets Ubuntu up. */
+    data object Unknown : LinuxApps
+    data class Listed(val apps: List<LinuxApp>) : LinuxApps
+
+    /** Whether an app that isn't listed is really gone. */
+    val settled get() = this is Listed || this == NoLauncher
+}
+
 /** Whether there is a launcher to share a theme with. */
 enum class LookLink { None, TooOld, Linked }
 
@@ -53,6 +73,9 @@ enum class LookLink { None, TooOld, Linked }
  *   Without a launcher that has this, [Updater] does the work.
  * - `state`: the launcher's `palette`, `mode` and `dither`.
  * - `theme`, with the same three: changes the launcher's look, and answers like `state`.
+ * - `apps`: its Linux apps as `apps`, each with an `id`, a `label` and whether it runs in a `terminal`, or
+ *   without `apps` when it can't say. Icons are read from `icon/<id>`, and changes announced on `apps`.
+ * - `open`, with an app's `id`: what opens it, as `intent`.
  *
  * The launcher's theme is kept in [IslandPrefs.launcherLook], where the app and the island both read it.
  * Everything about it here is used from the main thread; the calls themselves happen off it.
@@ -194,6 +217,47 @@ object LauncherLink {
     fun installIntent(context: Context): Intent? = launcher(context)
         ?.let { context.packageManager.getLaunchIntentForPackage(it) }
         ?.putExtra("route", "island-update")
+
+    suspend fun linuxApps(context: Context): LinuxApps = withContext(Dispatchers.IO) {
+        val target = launcher(context) ?: return@withContext LinuxApps.NoLauncher
+        val answer = call(context, target, "apps") ?: return@withContext LinuxApps.TooOld
+        val apps = BundleCompat.getParcelableArrayList(answer, "apps", Bundle::class.java) ?: return@withContext LinuxApps.Unknown
+        LinuxApps.Listed(apps.mapNotNull {
+            val id = it.getString("id") ?: return@mapNotNull null
+            LinuxApp(id, it.getString("label") ?: id, it.getBoolean("terminal"))
+        })
+    }
+
+    /** Null for a Linux app without an icon that Android can show. */
+    suspend fun linuxIcon(context: Context, id: String): Bitmap? = withContext(Dispatchers.IO) {
+        val target = launcher(context) ?: return@withContext null
+        val uri = Uri.Builder().scheme("content").authority("$target.link").appendPath("icon").appendPath(id).build()
+        runCatching {
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
+                val scale = 96f / maxOf(info.size.width, info.size.height)
+                decoder.setTargetSize((info.size.width * scale).toInt().coerceAtLeast(1), (info.size.height * scale).toInt().coerceAtLeast(1))
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            }
+        }.getOrNull()
+    }
+
+    /** What opens a Linux app; null when it's gone. */
+    suspend fun linuxAppIntent(context: Context, id: String): PendingIntent? = withContext(Dispatchers.IO) {
+        val target = launcher(context) ?: return@withContext null
+        call(context, target, "open", id)?.let { BundleCompat.getParcelable(it, "intent", PendingIntent::class.java) }
+    }
+
+    /** Calls [onChange], on any thread, when the launcher's Linux apps change, until the result is closed. Null without a launcher to watch. */
+    fun watchLinuxApps(context: Context, onChange: () -> Unit): AutoCloseable? {
+        val target = launcher(context) ?: return null
+        val observer = object : ContentObserver(null) {
+            // Also told of what's announced on the link as a whole, such as each step of a download.
+            override fun onChange(selfChange: Boolean, uri: Uri?) { if (uri?.lastPathSegment == "apps") onChange() }
+        }
+        val resolver = context.contentResolver
+        if (runCatching { resolver.registerContentObserver(Uri.parse("content://$target.link/apps"), true, observer) }.isFailure) return null
+        return AutoCloseable { resolver.unregisterContentObserver(observer) }
+    }
 
     private fun launcher(context: Context) =
         candidates.firstOrNull { runCatching { context.packageManager.getPackageInfo(it, 0) }.isSuccess }

@@ -9,16 +9,24 @@ import android.provider.Settings
 import android.util.Log
 import androidx.core.os.bundleOf
 import dev.sifi11.materialisland.island.*
+import dev.sifi11.materialisland.update.LauncherLink
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * Does what the island asks for on the phone itself. Between [start] and [stop] it also reports, through
  * [onControls], when the quick controls change outside the island.
  */
 internal class PhoneEffects(private val context: Context, private val onControls: (QuickControls) -> Unit) : IslandEffects {
+    private val scope = MainScope()
     private val controls: QuickControlsController = QuickControlsController(context) { onControls(readControls()) }
 
     fun start() = controls.start()
-    fun stop() = controls.stop()
+    fun stop() {
+        scope.cancel()
+        controls.stop()
+    }
 
     override fun openNotification(event: IslandEvent.Notification) = send(event.contentIntent, "open notification")
 
@@ -41,7 +49,11 @@ internal class PhoneEffects(private val context: Context, private val onControls
     override fun media(command: MediaCommand) = IslandBus.sendMediaCommand(command)
 
     override fun launchShortcut(shortcut: Shortcut) {
-        context.packageManager.getLaunchIntentForPackage(shortcut.packageName)?.let { start(it, "launch ${shortcut.packageName}") }
+        when (val app = shortcut.app) {
+            is QuickApp.Android -> context.packageManager.getLaunchIntentForPackage(app.packageName)?.let { start(it, "launch ${app.packageName}") }
+            // The launcher may have to start first, so this isn't immediate.
+            is QuickApp.Linux -> scope.launch { send(LauncherLink.linuxAppIntent(context, app.id), "launch the Linux app ${app.id}") }
+        }
     }
 
     override fun readControls(): QuickControls = controls.read()

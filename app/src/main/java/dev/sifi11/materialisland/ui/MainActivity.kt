@@ -42,6 +42,7 @@ import design.dither.theme.DitherTheme
 import design.dither.theme.Motion
 import dev.sifi11.materialisland.island.*
 import dev.sifi11.materialisland.service.IslandAccessibilityService
+import dev.sifi11.materialisland.service.followShortcuts
 import dev.sifi11.materialisland.service.SystemPopups
 import dev.sifi11.materialisland.update.LauncherLink
 import kotlinx.coroutines.launch
@@ -85,6 +86,8 @@ private fun App(resumeCount: Int) {
     }
     // The launcher may have been installed, updated or removed since.
     LaunchedEffect(resumeCount) { LauncherLink.refreshLook(context) }
+    // Not in the preview card, which goes away when it's scrolled off screen, while the settings still show the apps.
+    LaunchedEffect(preview.shortcutKeys) { followShortcuts(context, preview.shortcutKeys).collect { preview.state.shortcuts = it } }
     LaunchedEffect(detectedCamera) { preview.detectedCamera = detectedCamera }
     // If the island stopped without cleaning up (crash, force stop), give the system its pop-ups back.
     LaunchedEffect(resumeCount) { if (!IslandBus.overlayRunning) SystemPopups.sync(context, prefs, islandActive = false) }

@@ -14,7 +14,7 @@ A "dynamic island" for Android. A small capsule wraps your front camera and pops
 With *Always visible* on, the resting island is also a launcher:
 
 - **Quick controls** (tap): sliders for media volume, screen brightness and flashlight strength.
-- **Quick launch** (long-press or double-tap): up to six apps of your choice.
+- **Quick launch** (long-press or double-tap): up to six Android apps, or Linux apps from Dither Launcher, of your choice.
 
 Notifications with a reply button can be answered from a text field right in the island.
 
@@ -41,7 +41,7 @@ Once installed, the app checks GitHub for new releases each time you open it and
 
 With [Dither Launcher](https://github.com/sifi11/dither-launcher) installed, the launcher does that work instead, as it does for Dither Keyboard: updates show up in its *Settings → Updates* too, and **Install** here opens it to finish. A launcher too old to know about Dither Island is left alone, and the app updates itself as before.
 
-The two also share a theme, as Dither Keyboard does: see *Look* below.
+The two also share a theme, as Dither Keyboard does: see *Look* below. And quick launch can open the launcher's Linux apps, in their own windows or in its terminal.
 
 Requires Android 12 (API 31) or newer. Building needs JDK 17+ and the Android SDK (platform 37.2).
 
@@ -79,7 +79,7 @@ Tap the gear icon for **Settings**:
 - **Size**: *Small*, *Medium* or *Large*, for how big the symbols beside the camera are. Pick the largest that stays clear of your clock and status icons; changing it shows a sample at your camera.
 - **Look**: the Dither palette (Slate, Graphite, Moss, Dune, Plum, Harbor, Rose, Cobalt, Citrus, Blossom, Bubblegum, Peach, Lilac, Mint or Butter), the app's theme (System, Light, Soft, White, Dark, Black), how strong the pixel layer is, and how quickly the island springs (*Relaxed*, *Normal*, *Brisk*). With Dither Launcher installed, *Match Dither Launcher* (on by default) shares the palette, theme and pixel layer with it: changing either one changes both. Turn it off to go back to the island's own.
 - **Gestures**: what tapping, and long-pressing or double-tapping, the resting island opens: *Controls*, *Quick launch* or *Nothing*. Needs *Always visible*.
-- **Quick launch**: pick up to six apps for the quick launch card.
+- **Quick launch**: pick up to six apps for the quick launch card. With Dither Launcher installed, the Linux apps in its drawer are in the list too, marked *Linux*. An app you uninstall leaves the card and is dimmed here until you remove it.
 - **Quick controls**: brightness needs Android's *Modify system settings* permission; the row opens it.
 - **Pop out for**: switch each kind of event on or off: notifications, replies from the island, music, downloads and progress, charging, Bluetooth, unlocking, low battery (at 20%, 10% and 5% while unplugged) and switching between ring, vibrate and silent.
 - **Hide Android's own pop-ups** (optional): while the island is on, new notifications pop out only from the island (they still go to the notification shade). Android only lets an app change this after a one-time command from a computer with USB debugging:
@@ -122,7 +122,7 @@ Every animation can be tried from the preview card at the top of both screens.
 | `service/MediaTracker` | Follows active `MediaSession`s, publishes what's playing and runs transport controls |
 | `service/PixelShift` | The slow one-pixel drift that keeps a resting island from burning in |
 | `service/QuickControlsController` | Reads and sets media volume, screen brightness and the flashlight for the quick controls card |
-| `service/InstalledApps` | Looks up apps' names and icons |
+| `service/InstalledApps` | Looks up apps' names and icons, and follows the ones chosen for quick launch |
 | `ui/` | Setup, settings, a live in-app preview and updates, in Dither |
 | `update/Updater` | Checks GitHub's latest release and installs its APK through `PackageInstaller` |
 | `update/LauncherLink` | Hands updates over to Dither Launcher when it is installed, and shares its theme |

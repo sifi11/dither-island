@@ -247,7 +247,7 @@ class IslandBehaviorTest {
 
     @Test fun launchingAnAppClosesThePanel() = island { island ->
         island.openPanel(IslandPanel.Shortcuts)
-        island.launchShortcut(Shortcut("maps", "Maps", null))
+        island.launchShortcut(Shortcut(QuickApp.Android("maps"), "Maps", null))
         assertNull(island.panel)
         assertEquals(listOf("launch maps"), effects.asked)
     }

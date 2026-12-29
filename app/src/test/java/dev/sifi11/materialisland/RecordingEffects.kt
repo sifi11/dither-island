@@ -12,7 +12,7 @@ class RecordingEffects : IslandEffects {
     override fun sendReply(event: IslandEvent.Notification, text: String) { asked += "reply to ${event.key}: $text" }
     override fun media(command: MediaCommand) { asked += "$command" }
     override fun openProgress(progress: LiveProgress) { asked += "open ${progress.key}" }
-    override fun launchShortcut(shortcut: Shortcut) { asked += "launch ${shortcut.packageName}" }
+    override fun launchShortcut(shortcut: Shortcut) { asked += "launch ${shortcut.app.key}" }
     override fun readControls() = phoneControls
     override fun setVolume(fraction: Float) { asked += "volume $fraction" }
     override fun setBrightness(fraction: Float) { asked += "brightness $fraction" }

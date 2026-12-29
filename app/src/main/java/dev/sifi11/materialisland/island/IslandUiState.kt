@@ -20,7 +20,7 @@ class IslandUiState {
     var idleLongPress by mutableStateOf(IdleGesture.Shortcuts)
     /** Whether the resting island answers taps (it does when it's always visible and a gesture is set). */
     val idleTouchable: Boolean get() = idleTap != IdleGesture.Nothing || idleLongPress != IdleGesture.Nothing
-    /** The apps on the quick launch card. */
+    /** The apps chosen for the quick launch card, which leaves out the unavailable ones. */
     var shortcuts by mutableStateOf(emptyList<Shortcut>())
 
     /**
